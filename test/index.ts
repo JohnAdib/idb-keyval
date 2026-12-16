@@ -14,6 +14,7 @@ import {
   update,
   getMany,
   delMany,
+  type UseStore,
 } from '../src';
 import { assert as typeAssert, IsExact } from 'conditional-type-checks';
 
@@ -350,6 +351,50 @@ mocha.setup('tdd');
       }
 
       assert.deepEqual(await entries(), [], `Got entries`);
+    });
+
+    const invalidEntries = [
+      { key: 'uncloneable', value: document, errorName: 'DataCloneError' },
+      { key: NaN, value: 'invalid key', errorName: 'DataError' },
+    ];
+    for (const { key, value, errorName } of invalidEntries) {
+      test(`rolls back earlier writes after ${errorName}`, async () => {
+        await set('draft', 'original', customStore);
+
+        try {
+          await setMany(
+            [
+              ['draft', 'edited'],
+              ['new-entry', 'new value'],
+              [key, value],
+            ],
+            customStore,
+          );
+          assert.fail('Expected throw');
+        } catch (err) {
+          assert.strictEqual((err as DOMException).name, errorName);
+        }
+
+        assert.deepEqual(await entries(customStore), [['draft', 'original']]);
+      });
+    }
+
+    test('keeps the write error if the transaction is already inactive', async () => {
+      const inactiveStore: UseStore = (mode, callback) =>
+        customStore(mode, (store) => {
+          store.transaction.abort();
+          return callback(store);
+        });
+
+      try {
+        await setMany([['draft', 'edited']], inactiveStore);
+        assert.fail('Expected throw');
+      } catch (err) {
+        assert.strictEqual(
+          (err as DOMException).name,
+          'TransactionInactiveError',
+        );
+      }
     });
 
     test('custom store', async () => {

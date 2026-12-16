@@ -94,8 +94,16 @@ export function setMany(
   customStore = defaultGetStore(),
 ): Promise<void> {
   return customStore('readwrite', (store) => {
-    entries.forEach((entry) => store.put(entry[1], entry[0]));
-    return promisifyRequest(store.transaction);
+    const transaction = store.transaction;
+    try {
+      entries.forEach((entry) => store.put(entry[1], entry[0]));
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {}
+      throw error;
+    }
+    return promisifyRequest(transaction);
   });
 }
 
